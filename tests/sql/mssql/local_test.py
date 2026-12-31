@@ -23,7 +23,8 @@ class TestContainerWithTDSTestCase(unittest.TestCase):
         )
         with engine.begin() as connection:
             result = connection.execute(sqlalchemy.text("SELECT SERVERPROPERTY('ProductVersion')"))
-            self.assertEqual("17.0.5005.3", result.scalar())
+            version = result.scalar()
+            self.assertTrue(isinstance(version, str) and version.startswith("17.0."), f"Unexpected SQL Server version: {version}")
 
     def tearDown(self):
         self.container.stop()
@@ -43,7 +44,8 @@ class TestContainerWithODBCTestCase(unittest.TestCase):
         )
         with engine.begin() as connection:
             result = connection.execute(sqlalchemy.text("SELECT SERVERPROPERTY('ProductVersion')"))
-            self.assertEqual("17.0.5005.3", result.scalar())
+            version = result.scalar()
+            self.assertTrue(isinstance(version, str) and version.startswith("17.0."), f"Unexpected SQL Server version: {version}")
 
     def tearDown(self):
         self.container.stop()

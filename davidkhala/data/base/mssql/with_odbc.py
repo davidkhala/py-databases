@@ -51,13 +51,15 @@ class Client(SQL):
 
 
 class ColdClient(Client):
-    def connect(self) -> bool:
+    def connect(self, retries: int = 6) -> bool:
         try:
             return super().connect()
         except OperationalError as e:
-            if e.orig.args[0] == '08001':
-                print(e.orig.args[1])
+            code = e.orig.args[0] if e.orig and e.orig.args else ""
+            message = str(e.orig.args[1]) if e.orig and len(e.orig.args) > 1 else ""
+            if retries > 0 and (code in ('08001', 'HYT00') or '(40613)' in message):
+                print(message or e)
                 sleep(10)
-                return self.connect()
+                return self.connect(retries=retries - 1)
             else:
                 raise

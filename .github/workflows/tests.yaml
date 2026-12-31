@@ -24,7 +24,7 @@ jobs:
   sql:
     strategy:
       matrix:
-        db: [mysql, pg, db2]
+        db: [mysql, pg, db2, oracle]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@main

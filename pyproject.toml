@@ -1,6 +1,6 @@
 [project]
 name = "davidkhala.databases"
-version = "0.1.7"
+version = "0.1.8"
 description = ""
 authors = [{ name = "David Liu", email = "david-khala@hotmail.com" }]
 requires-python = ">=3.10"
@@ -29,6 +29,7 @@ mssql-proxy = [
 ]
 mongo = ["pymongo"]
 db2 = ["sqlalchemy", "ibm-db"]
+oracle = ["sqlalchemy", "oracledb>=2.0.0"]
 astra  = ['astrapy']
 cassandra = ["cassandra-driver; python_version < '3.12'"]
 

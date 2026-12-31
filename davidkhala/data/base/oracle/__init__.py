@@ -4,7 +4,7 @@ from typing import Any
 
 import oracledb
 
-from davidkhala.data.base.__init__ import Connectable
+from davidkhala.data.base import Connectable
 
 
 class Oracle(Connectable):
@@ -19,7 +19,7 @@ class Oracle(Connectable):
         password: str,
         *,
         sysdba: bool = False,
-    ) -> None:
+    ):
         super().__init__()
         self.host = host
         self.port = port
@@ -27,7 +27,7 @@ class Oracle(Connectable):
         self.user = user
         self.password = password
         self.sysdba = sysdba
-        self.connection: oracledb.Connection | None = None
+        self.connection: oracledb.Connection
 
     @property
     def dsn(self) -> str:
@@ -35,7 +35,7 @@ class Oracle(Connectable):
 
     def connect(self) -> bool:
         try:
-            kwargs: dict[str, Any] = {
+            kwargs = {
                 "user": self.user,
                 "password": self.password,
                 "dsn": self.dsn,
@@ -48,39 +48,37 @@ class Oracle(Connectable):
             self.connection = None
             return False
 
-    def _require_conn(self) -> oracledb.Connection:
-        if self.connection is None:
-            raise RuntimeError("Oracle connection is not open. Call connect() first.")
-        return self.connection
-
     def cursor(self) -> oracledb.Cursor:
-        return self._require_conn().cursor()
+        return self.connection.cursor()
 
-    def commit(self) -> None:
-        self._require_conn().commit()
+    def commit(self):
+        self.connection.commit()
 
-    def execute(self, sql: str, params: dict[str, Any] | list[Any] | tuple[Any, ...] | None = None) -> None:
+    def run(
+        self,
+        sql: str,
+        params: dict[str, Any] | list[Any] | tuple[Any, ...] | None,
+        fetch: bool,
+    ) -> list[tuple[Any, ...]] | None:
         cur = self.cursor()
         try:
-            if params is None:
-                cur.execute(sql)
-            else:
-                cur.execute(sql, params)
+            cur.execute(sql, params)
+            if fetch:
+                return cur.fetchall()
         finally:
             cur.close()
 
-    def query(self, sql: str, params: dict[str, Any] | list[Any] | tuple[Any, ...] | None = None) -> list[tuple[Any, ...]]:
-        cur = self.cursor()
-        try:
-            if params is None:
-                cur.execute(sql)
-            else:
-                cur.execute(sql, params)
-            return cur.fetchall()
-        finally:
-            cur.close()
+    def execute(
+        self,
+        sql: str,
+        params: dict[str, Any] | list[Any] | tuple[Any, ...] | None = None,
+    ):
+        self.run(sql, params, fetch=False)
 
-    def close(self) -> None:
-        if self.connection is not None:
-            self.connection.close()
-            self.connection = None
+    def query(
+        self,
+        sql: str,
+        params: dict[str, Any] | list[Any] | tuple[Any, ...] | None = None,
+    ) -> list[tuple[Any, ...]]:
+        return self.run(sql, params, fetch=True)
+

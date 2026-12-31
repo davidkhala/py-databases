@@ -87,6 +87,17 @@ class OracleTestCase(unittest.TestCase):
             rows = db.query("SELECT 1 FROM DUAL")
             self.assertEqual(rows, [(1,)])
 
+    def test_execute_and_query(self):
+        with self.container.client(user="SYS") as db:
+            db.execute("CREATE TABLE T_EXEC (ID NUMBER, NAME VARCHAR2(20))")
+            db.execute("INSERT INTO T_EXEC VALUES (1, 'a')")
+            db.execute("INSERT INTO T_EXEC VALUES (:id, :name)", {"id": 2, "name": "b"})
+            db.execute("INSERT INTO T_EXEC VALUES (:1, :2)", (3, "c"))
+            db.commit()
+            self.assertEqual(db.query("SELECT ID FROM T_EXEC ORDER BY ID"), [(1,), (2,), (3,)])
+            self.assertEqual(db.query("SELECT NAME FROM T_EXEC WHERE ID = :id", {"id": 2}), [("b",)])
+            db.execute("DROP TABLE T_EXEC")
+
     def test_sqlalchemy_sql(self):
         with SQL(self.container.get_connection_url()) as sql:
             rows = sql.query("SELECT 1 FROM DUAL").fetchall()
@@ -98,6 +109,37 @@ class OracleTestCase(unittest.TestCase):
             self.assertTrue(dba.datafile_dir.startswith("/"))
             self.assertIn("SYSTEM", dba.tablespaces)
             self.assertIn("SYS", dba.users)
+
+    def test_validate_schema(self):
+        owner, pwd = "VALIDATE_USER", "ValidatePwd123!"
+        with self.container.client(user="SYS") as sys_db:
+            sys_db.execute(f'CREATE USER {owner} IDENTIFIED BY "{pwd}" QUOTA UNLIMITED ON USERS')
+            sys_db.execute(f"GRANT CONNECT, RESOURCE TO {owner}")
+            try:
+                with self.container.client(user=owner, password=pwd) as db:
+                    db.execute("CREATE TABLE ITEMS (ID NUMBER, NAME VARCHAR2(20))")
+                    db.execute(
+                        "CREATE PROCEDURE GET_NAME(p_id NUMBER, p_name OUT VARCHAR2) IS "
+                        "BEGIN SELECT NAME INTO p_name FROM ITEMS WHERE ID = p_id; END;"
+                    )
+                dba = DBA(sys_db)
+                self.assertEqual(dba.validate_schema(owner), [])
+
+                # Dropping the column the procedure depends on makes it uncompilable.
+                with self.container.client(user=owner, password=pwd) as db:
+                    db.execute("ALTER TABLE ITEMS DROP COLUMN NAME")
+                errors = dba.validate_schema(owner)
+                self.assertTrue(errors)
+                for err_owner, name, obj_type, text in errors:
+                    self.assertEqual((err_owner, name, obj_type), (owner, "GET_NAME", "PROCEDURE"))
+                self.assertTrue(any("ORA-00904" in text for *_, text in errors), errors)
+
+                # Restoring the column lets a recompile make the procedure valid again.
+                with self.container.client(user=owner, password=pwd) as db:
+                    db.execute("ALTER TABLE ITEMS ADD (NAME VARCHAR2(20))")
+                self.assertEqual(dba.validate_schema(owner), [])
+            finally:
+                sys_db.execute(f"DROP USER {owner} CASCADE")
 
     def test_sqlplus_runner(self):
         script = """

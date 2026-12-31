@@ -49,6 +49,21 @@ class DBA:
         )
         return [(r[0], r[1], r[2]) for r in self._.query(sql, [o.upper() for o in owners])]
 
-    def compile_schema(self, owner: str, compile_all: bool = False) -> None:
+    def validate_schema(self, owner: str, compile_all: bool = False) -> list[tuple[str, str, str, str | None]]:
+        """Recompile the schema, then return `(owner, object_name, object_type, error_text)` for every
+        compile error of the objects that are still INVALID (empty means valid).
+
+        `error_text` is None when an INVALID object has no row in dba_errors."""
         flag = "TRUE" if compile_all else "FALSE"
-        self._.execute(f"BEGIN DBMS_UTILITY.COMPILE_SCHEMA(:1, {flag}); END;", [owner.upper()])
+        owner = owner.upper()
+        self._.execute(f"BEGIN DBMS_UTILITY.COMPILE_SCHEMA(:1, {flag}); END;", [owner])
+        rows = self._.query(
+            "SELECT o.owner, o.object_name, o.object_type, e.text "
+            "FROM dba_objects o LEFT JOIN dba_errors e "
+            "ON e.owner = o.owner AND e.name = o.object_name AND e.type = o.object_type "
+            "AND e.attribute = 'ERROR' "
+            "WHERE o.owner = :1 AND o.status = 'INVALID' "
+            "ORDER BY o.object_name, e.sequence",
+            [owner],
+        )
+        return [(r[0], r[1], r[2], r[3]) for r in rows]

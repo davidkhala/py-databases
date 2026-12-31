@@ -23,6 +23,7 @@ jobs:
         working-directory: tests
   sql:
     strategy:
+      fail-fast: false
       matrix:
         db: [mysql, pg, db2, oracle]
     runs-on: ubuntu-latest
